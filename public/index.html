@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OrçaPro — Gerador de Orçamentos e Recibos Profissionais em PDF A4 | Jaraguá Hub</title>
+  <meta name="description" content="Crie orçamentos comerciais e recibos oficiais em PDF A4 com sua logomarca, cálculo automático de itens, valor por extenso e assinatura digital na tela." />
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8825698523285344" crossorigin="anonymous"></script>
+  <script src="https://sdk.mercadopago.com/js/v2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <style>
+    :root {
+      --primary: #0f2942;
+      --accent: #1d4ed8;
+      --success: #059669;
+      --danger: #dc2626;
+      --bg: #f1f5f9;
+      --border: #cbd5e1;
+      --text: #1e293b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); }
+    header {
+      background: var(--primary); color: #fff; padding: 14px 24px;
+      display: flex; justify-content: space-between; align-items: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    }
+    header .brand { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.5px; }
+    header .brand span { color: #38bdf8; }
+    header a { color: #cbd5e1; text-decoration: none; font-size: 0.9rem; }
+    .container {
+      max-width: 1420px; margin: 20px auto; padding: 0 16px;
+      display: grid; grid-template-columns: 495px 1fr; gap: 24px; align-items: start;
+    }
+    @media (max-width: 1024px) { .container { grid-template-columns: 1fr; } }
+    .panel {
+      background: #fff; border-radius: 10px; padding: 20px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.06); border: 1px solid #e2e8f0;
+    }
+    .section-title {
+      font-size: 0.92rem; font-weight: 700; color: var(--primary);
+      border-bottom: 2px solid #e2e8f0; padding-bottom: 6px; margin: 18px 0 12px;
+      text-transform: uppercase; letter-spacing: 0.4px;
+    }
+    .section-title:first-child { margin-top: 0; }
+    label { display: block; font-size: 0.81rem; font-weight: 600; margin-bottom: 4px; color: #334155; }
+    input, select, textarea {
+      width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 6px;
+      font-size: 0.89rem; margin-bottom: 10px; background: #fff; transition: border-color 0.2s;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .row-3 { display: grid; grid-template-columns: 70px 1fr 28px; gap: 6px; align-items: center; }
+    .status-mini { font-size: 0.74rem; color: var(--success); font-weight: 600; margin-top: -7px; margin-bottom: 8px; display: block; }
+
+    /* Seletor de Tipo (Orçamento vs Recibo) */
+    .mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .mode-btn {
+      padding: 11px; border: 2px solid #cbd5e1; border-radius: 8px; background: #f8fafc;
+      font-weight: 700; font-size: 0.88rem; cursor: pointer; color: #475569; transition: 0.2s;
+    }
+    .mode-btn.active { border-color: var(--accent); background: #eff6ff; color: var(--accent); }
+
+    /* Itens do Orçamento/Recibo */
+    .item-box {
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;
+      padding: 10px; margin-bottom: 8px;
+    }
+    .item-box input { margin-bottom: 6px; }
+    .btn-add {
+      width: 100%; background: #eff6ff; color: var(--accent); border: 1px dashed #93c5fd;
+      padding: 9px; border-radius: 7px; font-weight: 700; font-size: 0.85rem; cursor: pointer;
+    }
+    .btn-add:hover { background: #dbeafe; }
+    .btn-del {
+      background: #fee2e2; color: #dc2626; border: none; border-radius: 5px;
+      height: 34px; cursor: pointer; font-weight: 700;
+    }
+
+    /* Assinatura Canvas */
+    canvas.sig-canvas {
+      width: 100%; height: 90px; background: #fff; border: 1px dashed #94a3b8;
+      border-radius: 6px; cursor: crosshair; touch-action: none; display: block;
+    }
+    .btn-primary {
+      width: 100%; background: var(--success); color: #fff; border: none; padding: 14px;
+      font-size: 1rem; font-weight: 700; border-radius: 8px; cursor: pointer;
+      margin-top: 12px; transition: 0.2s;
+    }
+    .btn-primary:hover { background: #047857; }
+
+    /* Área de Preview A4 */
+    .preview-wrapper {
+      background: #475569; padding: 24px; border-radius: 10px;
+      display: flex; flex-direction: column; align-items: center; overflow-x: auto;
+    }
+    .preview-toolbar {
+      width: 100%; max-width: 210mm; display: flex; justify-content: space-between;
+      align-items: center; color: #fff; margin-bottom: 12px; font-size: 0.88rem;
+    }
+    #documento-a4 {
+      width: 210mm; min-height: 297mm; background: #fff; padding: 18mm 20mm;
+      color: #111827; font-family: 'Segoe UI', Arial, sans-serif;
+      font-size: 10.5pt; line-height: 1.5; box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+      position: relative; user-select: none; display: flex; flex-direction: column;
+      justify-content: space-between;
+    }
+    .watermark {
+      position: fixed; top: 50%; left: 55%; transform: translate(-50%, -50%) rotate(-32deg);
+      font-size: 3rem; color: rgba(15, 41, 66, 0.08); font-weight: 900;
+      pointer-events: none; z-index: 10; white-space: nowrap;
+    }
+
+    /* Layout Limpo Uncolored para Impressão A4 */
+    .doc-header {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      border-bottom: 2px solid #0f172a; padding-bottom: 14px; margin-bottom: 18px; gap: 16px;
+    }
+    .doc-logo { max-height: 68px; max-width: 170px; object-fit: contain; margin-bottom: 6px; }
+    .emissor-nome { font-size: 13pt; font-weight: 800; color: #0f172a; text-transform: uppercase; }
+    .emissor-info { font-size: 9pt; color: #334155; line-height: 1.4; }
+    .doc-badge-box {
+      text-align: right; border: 1.5px solid #0f172a; padding: 10px 14px; border-radius: 6px; min-width: 195px;
+    }
+    .doc-tipo-titulo { font-size: 13pt; font-weight: 800; text-transform: uppercase; color: #0f172a; }
+    .doc-numero { font-size: 9.5pt; font-weight: 700; color: #334155; margin-top: 2px; }
+    .doc-data { font-size: 8.5pt; color: #475569; margin-top: 2px; }
+
+    .cliente-box {
+      border: 1px solid #cbd5e1; border-radius: 6px; padding: 11px 14px; margin-bottom: 18px;
+    }
+    .cliente-box-title {
+      font-size: 8.5pt; font-weight: 800; text-transform: uppercase; color: #475569;
+      margin-bottom: 4px; letter-spacing: 0.5px;
+    }
+    .recibo-declaracao {
+      border: 1.5px solid #0f172a; padding: 14px 16px; border-radius: 6px;
+      margin-bottom: 18px; font-size: 10.5pt; line-height: 1.6; text-align: justify;
+    }
+
+    table.itens-table {
+      width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 9.5pt;
+    }
+    table.itens-table th {
+      border-top: 1.5px solid #0f172a; border-bottom: 1.5px solid #0f172a;
+      padding: 8px 6px; text-align: left; font-weight: 800; text-transform: uppercase; font-size: 8.5pt;
+    }
+    table.itens-table td {
+      border-bottom: 1px solid #e2e8f0; padding: 8px 6px; vertical-align: top;
+    }
+    .text-right { text-align: right !important; }
+    .text-center { text-align: center !important; }
+
+    .totais-box {
+      margin-left: auto; width: 260px; border: 1.5px solid #0f172a; border-radius: 6px;
+      padding: 10px 14px; margin-bottom: 18px;
+    }
+    .total-linha { display: flex; justify-content: space-between; font-size: 9.5pt; margin-bottom: 4px; }
+    .total-final {
+      display: flex; justify-content: space-between; font-size: 12pt; font-weight: 800;
+      border-top: 1.5px solid #0f172a; padding-top: 6px; margin-top: 4px;
+    }
+
+    .condicoes-box {
+      font-size: 9.2pt; color: #1e293b; border-top: 1px solid #cbd5e1; padding-top: 10px;
+      margin-bottom: 20px; white-space: pre-line;
+    }
+    .assinatura-area {
+      margin-top: 24px; display: flex; justify-content: space-between; align-items: flex-end; gap: 30px;
+    }
+    .ass-col { flex: 1; text-align: center; }
+    .ass-img-box { height: 50px; display: flex; align-items: flex-end; justify-content: center; }
+    .ass-img-box img { max-height: 48px; max-width: 180px; }
+    .ass-linha { border-top: 1px solid #0f172a; padding-top: 5px; font-size: 9pt; }
+    .rodape-hash {
+      margin-top: 20px; padding-top: 8px; border-top: 1px dashed #94a3b8;
+      font-size: 7.5pt; color: #475569; display: flex; justify-content: space-between;
+    }
+
+    .modal-bg {
+      display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.75);
+      z-index: 1000; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal {
+      background: #fff; border-radius: 12px; max-width: 500px; width: 100%;
+      padding: 24px; max-height: 90vh; overflow-y: auto;
+    }
+    .pix-box { text-align: center; margin-top: 14px; }
+    .pix-box img { width: 200px; height: 200px; border: 1px solid #cbd5e1; border-radius: 8px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">Jaraguá<span>Hub</span> • OrçaPro</div>
+  <a href="https://jaraguahub.com.br">← Voltar ao Portal</a>
+</header>
+
+<div class="container">
+  <div class="panel">
+    <div class="section-title">1. Tipo de Documento</div>
+    <div class="mode-switch">
+      <button type="button" id="btnModoOrcamento" class="mode-btn active" onclick="mudarModo('orcamento')">📋 Orçamento Comercial</button>
+      <button type="button" id="btnModoRecibo" class="mode-btn" onclick="mudarModo('recibo')">🧾 Recibo de Pagamento</button>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>Número do Documento</label>
+        <input type="text" id="numDoc" oninput="renderizar()" />
+      </div>
+      <div>
+        <label id="labelValidade">Validade da Proposta</label>
+        <input type="text" id="validadeDoc" lang="pt-BR" spellcheck="true" placeholder="Ex: 10 dias" oninput="renderizar()" />
+      </div>
+    </div>
+
+    <div class="section-title">2. Seus Dados (Emissor / Empresa)</div>
+    <label>Logomarca da Empresa (Opcional)</label>
+    <input type="file" id="logoInput" accept="image/*" onchange="carregarLogo(event)" />
+
+    <div class="row">
+      <div>
+        <label>CPF ou CNPJ (Busca Auto)</label>
+        <input type="text" id="emissorDoc" placeholder="00.000.000/0001-00" maxlength="18" oninput="tratarCnpjEmissor()" />
+        <small id="statusEmissorDoc" class="status-mini"></small>
+      </div>
+      <div>
+        <label>Telefone / WhatsApp</label>
+        <input type="text" id="emissorTel" placeholder="(11) 99999-9999" oninput="renderizar()" />
+      </div>
+    </div>
+    <label>Seu Nome ou Razão Social</label>
+    <input type="text" id="emissorNome" lang="pt-BR" spellcheck="true" placeholder="Ex: Silva Instalações Elétricas ME" oninput="renderizar()" />
+    <label>Endereço / Cidade / E-mail</label>
+    <input type="text" id="emissorEnd" lang="pt-BR" spellcheck="true" placeholder="Rua Exemplo, 100 - São Paulo, SP • contato@empresa.com" oninput="renderizar()" />
+
+    <div class="section-title">3. Dados do Cliente (Pagador)</div>
+    <div class="row">
+      <div>
+        <label>Nome Completo / Empresa</label>
+        <input type="text" id="clienteNome" lang="pt-BR" spellcheck="true" placeholder="Ex: Carlos Eduardo Pereira" oninput="renderizar()" />
+      </div>
+      <div>
+        <label>CPF ou CNPJ do Cliente</label>
+        <input type="text" id="clienteDoc" placeholder="000.000.000-00" maxlength="18" oninput="renderizar()" />
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label>CEP do Cliente (Busca Auto)</label>
+        <input type="text" id="clienteCep" placeholder="00000-000" maxlength="9" oninput="buscarCepCliente()" />
+      </div>
+      <div>
+        <label>Telefone / E-mail</label>
+        <input type="text" id="clienteContato" placeholder="(11) 98888-7777" oninput="renderizar()" />
+      </div>
+    </div>
+    <label>Endereço do Cliente</label>
+    <input type="text" id="clienteEnd" lang="pt-BR" spellcheck="true" placeholder="Endereço completo do cliente..." oninput="renderizar()" />
+
+    <div class="section-title">4. Itens, Serviços ou Valores</div>
+    <div id="listaItens"></div>
+    <button type="button" class="btn-add" onclick="adicionarItem()">+ Adicionar Item / Serviço</button>
+
+    <div class="row" style="margin-top:10px;">
+      <div>
+        <label>Desconto (R$)</label>
+        <input type="number" id="descontoValor" min="0" step="0.01" placeholder="0,00" oninput="renderizar()" />
+      </div>
+      <div>
+        <label>Forma de Pagamento</label>
+        <input type="text" id="formaPagto" lang="pt-BR" spellcheck="true" placeholder="Ex: Pix / Cartão / 50% entrada" oninput="renderizar()" />
+      </div>
+    </div>
+
+    <label>Observações / Prazo de Entrega / Garantia</label>
+    <textarea id="obsDoc" lang="pt-BR" spellcheck="true" rows="2" placeholder="Ex: Garantia de 90 dias para os serviços executados. Prazo de entrega: 5 dias úteis." oninput="renderizar()"></textarea>
+
+    <div class="section-title">5. Sua Assinatura Digital na Tela (Opcional)</div>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+      <span style="font-size:0.78rem; color:#475569;">Assine com o dedo ou mouse para sair no PDF:</span>
+      <button type="button" onclick="limparAssinatura()" style="background:#e2e8f0; border:none; padding:3px 8px; border-radius:4px; font-size:0.74rem; cursor:pointer;">Limpar</button>
+    </div>
+    <canvas id="canvasAss" class="sig-canvas"></canvas>
+
+    <button class="btn-primary" onclick="abrirCheckout()">
+      Gerar PDF Oficial Limpo (R$ 6,90)
+    </button>
+  </div>
+
+  <div class="preview-wrapper">
+    <div class="preview-toolbar">
+      <span>Pré-visualização A4 (Layout Limpo de Impressão)</span>
+      <span id="badgeTotalTop">Total: R$ 0,00</span>
+    </div>
+    <div id="documento-a4">
+      <div class="watermark" id="marcaDagua">PRÉ-VISUALIZAÇÃO • JARAGUÁ HUB</div>
+      <div id="conteudoDoc"></div>
+      <div class="rodape-hash" id="rodapeDoc"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Checkout -->
+<div class="modal-bg" id="modalCheckout">
+  <div class="modal">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h3 style="color:var(--primary);">Baixar PDF Oficial</h3>
+      <button onclick="fecharCheckout()" style="border:none; background:none; font-size:1.3rem; cursor:pointer;">✕</button>
+    </div>
+    <p style="font-size:0.88rem; color:#475569; margin-bottom:12px;">
+      Após confirmar o pagamento de <strong>R$ 6,90</strong>, o download do seu PDF em alta definição sem marca d'água iniciará automaticamente.
+    </p>
+    <label>Seu E-mail para Comprovante</label>
+    <input type="email" id="payerEmail" placeholder="seuemail@exemplo.com" />
+    <div id="paymentBrick_container"></div>
+    <div id="pixResultado" class="pix-box" style="display:none;">
+      <p style="font-weight:700; color:var(--primary); margin-bottom:8px;">Escaneie o QR Code Pix:</p>
+      <img id="pixImg" src="" alt="QR Code Pix" />
+      <textarea id="pixCopiaCola" rows="3" readonly style="margin-top:8px; font-size:0.78rem;"></textarea>
+      <button class="btn-primary" style="margin-top:6px; padding:10px;" onclick="copiarPix()">Copiar Código Pix</button>
+      <p style="font-size:0.82rem; color:#059669; margin-top:8px;">Aguardando confirmação automática...</p>
+    </div>
+  </div>
+</div>
+
+<script>
+  let modo = 'orcamento';
+  let logoBase64 = '';
+  let assinaturaBase64 = '';
+  let mpPublicKey = '';
+  let intervalStatus = null;
+  const codigoHash = 'JH-OR-' + Math.floor(1000 + Math.random() * 9000);
+
+  let itens = [
+    { descricao: '', qtd: 1, unitario: '' }
+  ];
+
+  document.getElementById('numDoc').value = String(Math.floor(100 + Math.random() * 899)).padStart(4, '0');
+  document.getElementById('validadeDoc').value = '10 dias';
+
+  function mudarModo(novoModo) {
+    modo = novoModo;
+    document.getElementById('btnModoOrcamento').classList.toggle('active', modo === 'orcamento');
+    document.getElementById('btnModoRecibo').classList.toggle('active', modo === 'recibo');
+    document.getElementById('labelValidade').innerText = modo === 'orcamento' ? 'Validade da Proposta' : 'Referente à Data / Competência';
+    document.getElementById('validadeDoc').value = modo === 'orcamento' ? '10 dias' : new Date().toLocaleDateString('pt-BR');
+    renderizar();
+  }
+
+  function carregarLogo(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      logoBase64 = e.target.result;
+      renderizar();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function tratarCnpjEmissor() {
+    const campo = document.getElementById('emissorDoc');
+    const status = document.getElementById('statusEmissorDoc');
+    const digits = campo.value.replace(/\D/g, '');
+    if (digits.length === 14) {
+      status.innerText = 'Buscando empresa...';
+      try {
+        const resp = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${digits}`);
+        if (resp.ok) {
+          const j = await resp.json();
+          document.getElementById('emissorNome').value = j.razao_social || j.nome_fantasia || '';
+          const end = `${j.logradouro || ''}, ${j.numero || 'S/N'} - ${j.bairro || ''}, ${j.municipio || ''} - ${j.uf || ''}`;
+          document.getElementById('emissorEnd').value = end;
+          status.innerText = '✓ Dados da empresa preenchidos!';
+          renderizar();
+        }
+      } catch (e) { status.innerText = ''; }
+    }
+    renderizar();
+  }
+
+  async function buscarCepCliente() {
+    const campo = document.getElementById('clienteCep');
+    let d = campo.value.replace(/\D/g, '').slice(0, 8);
+    campo.value = d.length > 5 ? d.slice(0, 5) + '-' + d.slice(5) : d;
+    if (d.length < 8) return;
+    try {
+      const resp = await fetch(`https://viacep.com.br/ws/${d}/json/`);
+      const data = await resp.json();
+      if (!data.erro) {
+        document.getElementById('clienteEnd').value = `${data.logradouro}, nº __ - ${data.bairro}, ${data.localidade} - ${data.uf}, CEP ${campo.value}`;
+        renderizar();
+      }
+    } catch (e) {}
+  }
+
+  function renderizarFormItens() {
+    const container = document.getElementById('listaItens');
+    container.innerHTML = itens.map((item, idx) => `
+      <div class="item-box">
+        <input type="text" lang="pt-BR" spellcheck="true" placeholder="Descrição do serviço ou produto #${idx + 1}" value="${item.descricao}" oninput="itens[${idx}].descricao = this.value; renderizar();" />
+        <div class="row-3">
+          <input type="number" min="1" step="1" placeholder="Qtd" value="${item.qtd}" oninput="itens[${idx}].qtd = Number(this.value) || 1; renderizar();" />
+          <input type="number" min="0" step="0.01" placeholder="Valor Unitário (R$)" value="${item.unitario}" oninput="itens[${idx}].unitario = this.value; renderizar();" />
+          <button type="button" class="btn-del" onclick="removerItem(${idx})">✕</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function adicionarItem() {
+    itens.push({ descricao: '', qtd: 1, unitario: '' });
+    renderizarFormItens();
+    renderizar();
+  }
+
+  function removerItem(idx) {
+    if (itens.length === 1) {
+      itens[0] = { descricao: '', qtd: 1, unitario: '' };
+    } else {
+      itens.splice(idx, 1);
+    }
+    renderizarFormItens();
+    renderizar();
+  }
+
+  function formatarMoeda(v) {
+    return Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function valorPorExtenso(valor) {
+    const n = Math.floor(Number(valor) || 0);
+    const centavos = Math.round(((Number(valor) || 0) - n) * 100);
+    if (n === 0 && centavos === 0) return 'zero reais';
+
+    const unidades = ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove'];
+    const especiais = ['dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'];
+    const dezenas = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'];
+    const centenas = ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos'];
+
+    function grupo(num) {
+      if (num === 0) return '';
+      if (num === 100) return 'cem';
+      let partes = [];
+      const c = Math.floor(num / 100);
+      const d = Math.floor((num % 100) / 10);
+      const u = num % 10;
+      if (c > 0) partes.push(centenas[c]);
+      if (d === 1) {
+        partes.push(especiais[u]);
+      } else {
+        if (d > 1) partes.push(dezenas[d]);
+        if (u > 0) partes.push(unidades[u]);
+      }
+      return partes.join(' e ');
+    }
+
+    let resultado = [];
+    const milhares = Math.floor(n / 1000);
+    const resto = n % 1000;
+    if (milhares > 0) {
+      resultado.push(milhares === 1 ? 'mil' : `${grupo(milhares)} mil`);
+    }
+    if (resto > 0) {
+      resultado.push(grupo(resto));
+    }
+
+    let textoReais = '';
+    if (n > 0) {
+      textoReais = resultado.join(' e ') + (n === 1 ? ' real' : ' reais');
+    }
+    let textoCentavos = '';
+    if (centavos > 0) {
+      textoCentavos = grupo(centavos) + (centavos === 1 ? ' centavo' : ' centavos');
+    }
+    return [textoReais, textoCentavos].filter(Boolean).join(' e ');
+  }
+
+  function renderizar() {
+    const numDoc = document.getElementById('numDoc').value || '0001';
+    const validade = document.getElementById('validadeDoc').value || '';
+    const emissorNome = document.getElementById('emissorNome').value.trim() || 'SUA EMPRESA / PRESTADOR DE SERVIÇOS';
+    const emissorDoc = document.getElementById('emissorDoc').value.trim();
+    const emissorTel = document.getElementById('emissorTel').value.trim();
+    const emissorEnd = document.getElementById('emissorEnd').value.trim();
+
+    const clienteNome = document.getElementById('clienteNome').value.trim() || '[Nome do Cliente]';
+    const clienteDoc = document.getElementById('clienteDoc').value.trim();
+    const clienteContato = document.getElementById('clienteContato').value.trim();
+    const clienteEnd = document.getElementById('clienteEnd').value.trim();
+
+    const desconto = Number(document.getElementById('descontoValor').value) || 0;
+    const formaPagto = document.getElementById('formaPagto').value.trim() || 'A combinar';
+    const obsDoc = document.getElementById('obsDoc').value.trim();
+
+    let subtotal = 0;
+    const linhasTabela = itens.map((it, idx) => {
+      const unit = Number(it.unitario) || 0;
+      const tot = (Number(it.qtd) || 1) * unit;
+      subtotal += tot;
+      return `
+        <tr>
+          <td class="text-center">${idx + 1}</td>
+          <td>${it.descricao || 'Descrição do item/serviço'}</td>
+          <td class="text-center">${it.qtd || 1}</td>
+          <td class="text-right">R$ ${formatarMoeda(unit)}</td>
+          <td class="text-right"><strong>R$ ${formatarMoeda(tot)}</strong></td>
+        </tr>
+      `;
+    }).join('');
+
+    const totalFinal = Math.max(0, subtotal - desconto);
+    document.getElementById('badgeTotalTop').innerText = `Total: R$ ${formatarMoeda(totalFinal)}`;
+
+    const tituloPrincipal = modo === 'orcamento' ? 'ORÇAMENTO COMERCIAL' : 'RECIBO DE PAGAMENTO';
+    const labelVal = modo === 'orcamento' ? `Validade: ${validade}` : `Competência: ${validade}`;
+    const hoje = new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
+
+    const blocoRecibo = modo === 'recibo' ? `
+      <div class="recibo-declaracao">
+        Recebi(emos) de <strong>${clienteNome}</strong>${clienteDoc ? ` (CPF/CNPJ: ${clienteDoc})` : ''} a importância líquida de <strong>R$ ${formatarMoeda(totalFinal)}</strong> (<em>${valorPorExtenso(totalFinal)}</em>), referente aos itens e serviços discriminados abaixo, dando plena e geral quitação pelo pagamento efetuado via <strong>${formaPagto}</strong>.
+      </div>
+    ` : '';
+
+    document.getElementById('conteudoDoc').innerHTML = `
+      <div class="doc-header">
+        <div>
+          ${logoBase64 ? `<img src="${logoBase64}" class="doc-logo" alt="Logo" />` : ''}
+          <div class="emissor-nome">${emissorNome}</div>
+          <div class="emissor-info">
+            ${emissorDoc ? `CPF/CNPJ: ${emissorDoc}<br/>` : ''}
+            ${emissorEnd ? `${emissorEnd}<br/>` : ''}
+            ${emissorTel ? `Tel/WhatsApp: ${emissorTel}` : ''}
+          </div>
+        </div>
+        <div class="doc-badge-box">
+          <div class="doc-tipo-titulo">${tituloPrincipal}</div>
+          <div class="doc-numero">Nº ${numDoc}</div>
+          <div class="doc-data">Emissão: ${new Date().toLocaleDateString('pt-BR')}</div>
+          ${validade ? `<div class="doc-data">${labelVal}</div>` : ''}
+        </div>
+      </div>
+
+      <div class="cliente-box">
+        <div class="cliente-box-title">${modo === 'orcamento' ? 'Dados do Cliente / Destinatário' : 'Dados do Pagador'}</div>
+        <div><strong>${clienteNome}</strong> ${clienteDoc ? `• CPF/CNPJ: ${clienteDoc}` : ''}</div>
+        ${clienteEnd ? `<div style="font-size:9pt; color:#334155;">${clienteEnd}</div>` : ''}
+        ${clienteContato ? `<div style="font-size:9pt; color:#334155;">Contato: ${clienteContato}</div>` : ''}
+      </div>
+
+      ${blocoRecibo}
+
+      <table class="itens-table">
+        <thead>
+          <tr>
+            <th style="width:45px;" class="text-center">Item</th>
+            <th>Descrição do Produto / Serviço</th>
+            <th style="width:55px;" class="text-center">Qtd</th>
+            <th style="width:105px;" class="text-right">Unitário</th>
+            <th style="width:110px;" class="text-right">Subtotal</th>
+          </tr>
+        </thead>
+        <tbody>${linhasTabela}</tbody>
+      </table>
+
+      <div class="totais-box">
+        <div class="total-linha"><span>Subtotal:</span><span>R$ ${formatarMoeda(subtotal)}</span></div>
+        ${desconto > 0 ? `<div class="total-linha"><span>Desconto:</span><span>- R$ ${formatarMoeda(desconto)}</span></div>` : ''}
+        <div class="total-final"><span>TOTAL:</span><span>R$ ${formatarMoeda(totalFinal)}</span></div>
+      </div>
+
+      <div class="condicoes-box">
+        <strong>Forma de Pagamento:</strong> ${formaPagto}
+        ${obsDoc ? `\n<strong>Observações:</strong> ${obsDoc}` : ''}
+      </div>
+
+      <p style="text-align:right; font-size:9.5pt; margin-top:10px;">${hoje}.</p>
+
+      <div class="assinatura-area">
+        <div class="ass-col">
+          <div class="ass-img-box">
+            ${assinaturaBase64 ? `<img src="${assinaturaBase64}" alt="Assinatura" />` : ''}
+          </div>
+          <div class="ass-linha">
+            <strong>${emissorNome}</strong><br/>
+            ${emissorDoc || 'Emissor / Responsável'}
+          </div>
+        </div>
+        ${modo === 'orcamento' ? `
+          <div class="ass-col">
+            <div class="ass-img-box"></div>
+            <div class="ass-linha">
+              <strong>Aprovação do Cliente</strong><br/>
+              ${clienteNome}
+            </div>
+          </div>
+        ` : ''}
+      </div>
+    `;
+
+    document.getElementById('rodapeDoc').innerHTML = `
+      <span>Documento gerado via Jaraguá Hub • Código: <strong>${codigoHash}</strong></span>
+      <span>${new Date().toLocaleString('pt-BR')}</span>
+    `;
+  }
+
+  // Canvas Assinatura
+  function initCanvas() {
+    const canvas = document.getElementById('canvasAss');
+    const ctx = canvas.getContext('2d');
+    let drawing = false;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = rect.width || 440;
+    canvas.height = rect.height || 90;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+
+    const getPos = (e) => {
+      const r = canvas.getBoundingClientRect();
+      const t = e.touches ? e.touches[0] : e;
+      return { x: t.clientX - r.left, y: t.clientY - r.top };
+    };
+
+    const start = (e) => { e.preventDefault(); drawing = true; const p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
+    const move = (e) => { if (!drawing) return; e.preventDefault(); const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); };
+    const end = () => { if (!drawing) return; drawing = false; assinaturaBase64 = canvas.toDataURL('image/png'); renderizar(); };
+
+    canvas.addEventListener('mousedown', start);
+    canvas.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', end);
+    canvas.addEventListener('touchstart', start, { passive: false });
+    canvas.addEventListener('touchmove', move, { passive: false });
+    canvas.addEventListener('touchend', end);
+  }
+
+  function limparAssinatura() {
+    const canvas = document.getElementById('canvasAss');
+    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+    assinaturaBase64 = '';
+    renderizar();
+  }
+
+  async function carregarConfig() {
+    try {
+      const res = await fetch('/api/config');
+      const data = await res.json();
+      mpPublicKey = data.publicKey;
+    } catch (e) {}
+  }
+
+  async function abrirCheckout() {
+    document.getElementById('modalCheckout').style.display = 'flex';
+    if (!mpPublicKey) await carregarConfig();
+    if (!mpPublicKey) {
+      alert('Configure MP_PUBLIC_KEY e MP_ACCESS_TOKEN nas variáveis de ambiente do Easypanel.');
+      return;
+    }
+    const mp = new MercadoPago(mpPublicKey, { locale: 'pt-BR' });
+    const bricksBuilder = mp.bricks();
+    document.getElementById('paymentBrick_container').innerHTML = '';
+
+    await bricksBuilder.create('payment', 'paymentBrick_container', {
+      initialization: { amount: 6.90 },
+      customization: { paymentMethods: { bankTransfer: 'all', creditCard: 'all' } },
+      callbacks: {
+        onReady: () => {},
+        onSubmit: async ({ formData }) => {
+          const email = document.getElementById('payerEmail').value || 'cliente@jaraguahub.com.br';
+          const res = await fetch('/api/criar-pagamento', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ formData, email })
+          });
+          const data = await res.json();
+          if (data.status === 'approved') {
+            fecharCheckout();
+            gerarPdfLimpo();
+          } else if (data.qr_code_base64) {
+            document.getElementById('paymentBrick_container').style.display = 'none';
+            document.getElementById('pixResultado').style.display = 'block';
+            document.getElementById('pixImg').src = `data:image/png;base64,${data.qr_code_base64}`;
+            document.getElementById('pixCopiaCola').value = data.qr_code;
+            iniciarMonitoramentoPix(data.id);
+          }
+        },
+        onError: (e) => console.error(e)
+      }
+    });
+  }
+
+  function iniciarMonitoramentoPix(paymentId) {
+    if (intervalStatus) clearInterval(intervalStatus);
+    intervalStatus = setInterval(async () => {
+      const res = await fetch(`/api/status-pagamento/${paymentId}`);
+      const data = await res.json();
+      if (data.status === 'approved') {
+        clearInterval(intervalStatus);
+        fecharCheckout();
+        gerarPdfLimpo();
+      }
+    }, 3500);
+  }
+
+  function copiarPix() {
+    const campo = document.getElementById('pixCopiaCola');
+    campo.select();
+    document.execCommand('copy');
+    alert('Código Pix copiado!');
+  }
+
+  function fecharCheckout() {
+    document.getElementById('modalCheckout').style.display = 'none';
+    if (intervalStatus) clearInterval(intervalStatus);
+  }
+
+  async function gerarPdfLimpo() {
+    const marca = document.getElementById('marcaDagua');
+    marca.style.display = 'none';
+    const el = document.getElementById('documento-a4');
+    await html2pdf().set({
+      margin: [10, 10, 10, 10],
+      filename: `${modo === 'orcamento' ? 'Orcamento' : 'Recibo'}_${document.getElementById('numDoc').value}_JaraguaHub.pdf`,
+      image: { type: 'jpeg', quality: 0.98 },
+      html2canvas: { scale: 2 },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    }).from(el).save();
+    marca.style.display = 'block';
+  }
+
+  renderizarFormItens();
+  initCanvas();
+  renderizar();
+  carregarConfig();
+</script>
+</body>
+</html>

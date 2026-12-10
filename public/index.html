@@ -284,7 +284,7 @@
     </div>
     <canvas id="canvasAss" class="sig-canvas"></canvas>
 
-    <button class="btn-primary" onclick="abrirCheckout()">
+    <button id="btnGerarPrincipal" class="btn-primary" onclick="abrirCheckout()">
       Gerar PDF Oficial Limpo (R$ 2,90)
     </button>
     <div style="margin-top: 12px; padding: 10px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; display: flex; align-items: center; gap: 10px; font-size: 0.78rem; color: #475569; line-height: 1.45;">
@@ -318,7 +318,7 @@
       <button onclick="fecharCheckout()" style="border:none; background:none; font-size:1.3rem; cursor:pointer;">✕</button>
     </div>
     <p style="font-size:0.88rem; color:#475569; margin-bottom:12px;">
-      2,90 <strong>R$ 2,90</strong>, o download do seu PDF em alta definição sem marca d'água iniciará automaticamente.
+      Após confirmar o pagamento de <strong>R$ 2,90</strong>, o download do seu PDF em alta definição sem marca d'água iniciará automaticamente.
     </p>
     <label>Seu E-mail para Comprovante</label>
     <input type="email" id="payerEmail" placeholder="seuemail@exemplo.com" />
@@ -338,6 +338,7 @@
   let logoBase64 = '';
   let assinaturaBase64 = '';
   let mpPublicKey = '';
+  let modoGratuitoAtivo = false;
   let intervalStatus = null;
   const codigoHash = 'JH-OR-' + Math.floor(1000 + Math.random() * 9000);
 
@@ -656,12 +657,26 @@
       const res = await fetch('/api/config');
       const data = await res.json();
       mpPublicKey = data.publicKey;
+      modoGratuitoAtivo = Boolean(data.modoGratuito);
+
+      const btn = document.getElementById('btnGerarPrincipal');
+      if (btn) {
+        btn.innerText = modoGratuitoAtivo
+          ? 'Gerar PDF Oficial Limpo (Grátis • Período de Teste)'
+          : 'Gerar PDF Oficial Limpo (R$ 2,90)';
+      }
     } catch (e) {}
   }
 
   async function abrirCheckout() {
+    await carregarConfig();
+
+    if (modoGratuitoAtivo) {
+      await gerarPdfLimpo();
+      return;
+    }
+
     document.getElementById('modalCheckout').style.display = 'flex';
-    if (!mpPublicKey) await carregarConfig();
     if (!mpPublicKey) {
       alert('Configure MP_PUBLIC_KEY e MP_ACCESS_TOKEN nas variáveis de ambiente do Easypanel.');
       return;
@@ -671,7 +686,7 @@
     document.getElementById('paymentBrick_container').innerHTML = '';
 
     await bricksBuilder.create('payment', 'paymentBrick_container', {
-      initialization: { amount: 6.90 },
+      initialization: { amount: 2.90 },
       customization: { paymentMethods: { bankTransfer: 'all', creditCard: 'all' } },
       callbacks: {
         onReady: () => {},

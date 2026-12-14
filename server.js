@@ -77,6 +77,11 @@ app.get('/api/status-pagamento/:id', async (req, res) => {
   }
 });
 
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain');
+  res.send('User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: https://orcapro.jaraguahub.com.br/sitemap.xml');
+});
+
 const PORT = process.env.PORT || 80;
 app.listen(PORT, () => {
   console.log(`OrçaPro rodando na porta ${PORT} | Modo Gratuito: ${MODO_GRATUITO}`);
